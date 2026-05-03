@@ -8,8 +8,7 @@ import {
 } from './services/web3Config';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { auth } from './services/firebase';
-import { onAuthStateChanged } from 'firebase/auth';
+import { supabase } from './services/supabase';
 import { Toaster } from 'sonner';
 
 // Pages
@@ -27,15 +26,21 @@ export default function App() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setSession(user);
+    // Check initial session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
       setLoading(false);
     });
 
-    return () => unsubscribe();
+    // Listen for auth changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      setSession(session);
+    });
+
+    return () => subscription?.unsubscribe();
   }, []);
 
-  if (loading) return null;
+  if (loading) return <div className="min-h-screen flex items-center justify-center bg-brand-bg"><div className="text-brand-text-muted">Loading...</div></div>;
 
   return (
     <WagmiProvider config={config}>
@@ -44,16 +49,20 @@ export default function App() {
           <BrowserRouter>
             <Toaster position="top-center" richColors theme="system" />
             <Routes>
-              <Route path="/login" element={!session ? <Login /> : <Navigate to="/" />} />
+              <Route path="/login" element={!session ? <Login /> : <Navigate to="/" replace />} />
               
-              <Route element={<Layout />}>
-                <Route path="/" element={session ? <Dashboard /> : <Navigate to="/login" />} />
-                <Route path="/learn" element={session ? <Learn /> : <Navigate to="/login" />} />
-                <Route path="/game/lobby" element={session ? <Lobby /> : <Navigate to="/login" />} />
-                <Route path="/game/:id" element={session ? <GameSession /> : <Navigate to="/login" />} />
-                <Route path="/achievements" element={session ? <Achievements /> : <Navigate to="/login" />} />
-                <Route path="/profile" element={session ? <Profile /> : <Navigate to="/login" />} />
-              </Route>
+              {session ? (
+                <Route element={<Layout />}>
+                  <Route path="/" element={<Dashboard />} />
+                  <Route path="/learn" element={<Learn />} />
+                  <Route path="/game/lobby" element={<Lobby />} />
+                  <Route path="/game/:id" element={<GameSession />} />
+                  <Route path="/achievements" element={<Achievements />} />
+                  <Route path="/profile" element={<Profile />} />
+                </Route>
+              ) : (
+                <Route path="*" element={<Navigate to="/login" replace />} />
+              )}
             </Routes>
           </BrowserRouter>
         </RainbowKitProvider>

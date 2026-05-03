@@ -4,8 +4,7 @@ import { Button } from '@/src/components/ui/Button';
 import { ProgressBar } from '@/src/components/ui/ProgressBar';
 import { useAccount, useDisconnect } from 'wagmi';
 import { User, Wallet, LogOut, ShieldCheck, Mail, Zap, Unlock, Target, Activity } from 'lucide-react';
-import { auth } from '@/src/services/firebase';
-import { signOut } from 'firebase/auth';
+import { supabase } from '@/src/services/supabase';
 import { cn } from '@/src/utils/utils';
 import { lessons } from '@/src/utils/lessons';
 
@@ -16,7 +15,7 @@ export default function Profile() {
 
   const handleSignOut = async () => {
     try {
-      await signOut(auth);
+      await supabase.auth.signOut();
     } catch (error) {
       console.error('Error signing out:', error);
     }

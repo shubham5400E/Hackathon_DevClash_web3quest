@@ -1,11 +1,5 @@
 import { useState } from 'react';
-import { auth } from '@/src/services/firebase';
-import { 
-  signInWithPopup, 
-  GoogleAuthProvider, 
-  signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword 
-} from 'firebase/auth';
+import { supabase } from '@/src/services/supabase';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { LogIn, Mail, Lock, UserPlus } from 'lucide-react';
@@ -22,15 +16,18 @@ export default function Login() {
     setIsLoading(true);
     setError(null);
     try {
-      const provider = new GoogleAuthProvider();
-      await signInWithPopup(auth, provider);
+      const { error: err } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}`,
+        },
+      });
+      if (err) {
+        setError(err.message || 'Google sign-in failed');
+      }
     } catch (err: any) {
       console.error(err);
-      if (err.code === 'auth/operation-not-allowed') {
-        setError('Google sign-in is not enabled in the Firebase Console. Please enable it in Authentication > Sign-in method.');
-      } else {
-        setError(err.message);
-      }
+      setError(err.message || 'An error occurred during Google sign-in');
     }
     setIsLoading(false);
   };
@@ -41,17 +38,55 @@ export default function Login() {
     setError(null);
     try {
       if (isSignUp) {
-        await createUserWithEmailAndPassword(auth, email, password);
+        // Sign up new user
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email,
+          password,
+        });
+
+        if (signUpError) {
+          setError(signUpError.message);
+          setIsLoading(false);
+          return;
+        }
+
+        // Create user profile in users table
+        if (data.user) {
+          const { error: profileError } = await supabase
+            .from('users')
+            .insert([
+              {
+                id: data.user.id,
+                email: data.user.email,
+                xp: 0,
+                level: 1,
+                streak: 1,
+                completed_lessons: [],
+                unlocked_modules: ['intro-to-web3', 'wallets-101', 'private-keys-security'],
+              },
+            ]);
+
+          if (profileError) {
+            console.error('Error creating user profile:', profileError);
+            setError('Account created but profile setup failed');
+          } else {
+            setError(null);
+          }
+        }
       } else {
-        await signInWithEmailAndPassword(auth, email, password);
+        // Sign in existing user
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+        });
+
+        if (signInError) {
+          setError(signInError.message);
+        }
       }
     } catch (err: any) {
       console.error(err);
-      if (err.code === 'auth/operation-not-allowed') {
-        setError('Email/Password sign-in is not enabled in the Firebase Console. Please enable it in Authentication > Sign-in method.');
-      } else {
-        setError(err.message);
-      }
+      setError(err.message || 'An error occurred');
     }
     setIsLoading(false);
   };

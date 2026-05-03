@@ -5,13 +5,12 @@ import { ProgressBar } from '@/src/components/ui/ProgressBar';
 import { lessons } from '@/src/utils/lessons';
 import { useEffect, useState } from 'react';
 import { Flame, Trophy, BookOpen, Star as StarIcon, Users } from 'lucide-react';
-import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
-import { db } from '@/src/services/firebase';
+import { supabase } from '@/src/services/supabase';
 import { cn } from '@/src/utils/utils';
 import { useNavigate } from 'react-router-dom';
 
 export default function Dashboard() {
-  const { user, loading } = useUser();
+  const { user, loading, refreshProfile } = useUser();
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
   const navigate = useNavigate();
 
@@ -33,14 +32,21 @@ export default function Dashboard() {
   const handleClaimBonus = async () => {
     if (!user || (!canClaim && user.last_bonus_claim)) return;
     try {
-      const { doc, updateDoc } = await import('firebase/firestore');
-      const userRef = doc(db, 'users', user.id);
-      await updateDoc(userRef, {
-        xp: user.xp + 50,
-        last_bonus_claim: new Date().toISOString()
-      });
-      setCanClaim(false);
-      // Wait for useUser to auto-sync XP from firestore
+      const { error } = await supabase
+        .from('users')
+        .update({
+          xp: user.xp + 50,
+          last_bonus_claim: new Date().toISOString()
+        })
+        .eq('id', user.id);
+      
+      if (error) {
+        console.error('Failed to claim bonus', error);
+      } else {
+        setCanClaim(false);
+        // Refresh user profile to show updated XP
+        await refreshProfile();
+      }
     } catch (e) {
       console.error('Failed to claim bonus', e);
     }
@@ -49,10 +55,17 @@ export default function Dashboard() {
   useEffect(() => {
     const fetchLeaderboard = async () => {
       try {
-        const q = query(collection(db, 'users'), orderBy('xp', 'desc'), limit(10));
-        const snap = await getDocs(q);
-        const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        setLeaderboard(data);
+        const { data, error } = await supabase
+          .from('users')
+          .select('*')
+          .order('xp', { ascending: false })
+          .limit(10);
+        
+        if (error) {
+          console.error('Error fetching leaderboard:', error);
+        } else {
+          setLeaderboard(data || []);
+        }
       } catch (err) {
         console.error('Error fetching leaderboard:', err);
       }
@@ -60,14 +73,8 @@ export default function Dashboard() {
     fetchLeaderboard();
   }, []);
 
-  if (loading) return <div className="p-8 text-center text-brand-text-muted">Loading profile...</div>;
-  if (!user) return (
-    <div className="p-16 max-w-lg mx-auto text-center space-y-6 mt-10">
-      <h2 className="text-3xl font-black text-brand-ink">Welcome to Web3Quest</h2>
-      <p className="text-brand-text-muted">You need to create an account or sign in to start tracking your XP and entering multiplayer battles.</p>
-      <Button size="xl" className="w-full" onClick={() => navigate('/login')}>Sign Up / Sign In</Button>
-    </div>
-  );
+  if (loading) return <div className="p-8 text-center text-brand-text-muted flex items-center justify-center min-h-screen"><div className="text-lg">Loading profile...</div></div>;
+  if (!user) return <div className="p-8 text-center text-brand-text-muted flex items-center justify-center min-h-screen"><div className="text-lg">Loading your data...</div></div>;
 
   const currentProgress = Math.round(((user.completed_lessons?.length || 0) / lessons.length) * 100);
   const nextLessonIndex = user.completed_lessons?.length || 0;

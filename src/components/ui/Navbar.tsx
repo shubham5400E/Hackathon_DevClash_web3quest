@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react';
-import { db, auth } from '@/src/services/firebase';
-import { doc, updateDoc } from 'firebase/firestore';
-import { signOut } from 'firebase/auth';
+import { supabase } from '@/src/services/supabase';
 import { useUser } from '@/src/hooks/useUser';
 import { ConnectButton } from '@rainbow-me/rainbowkit';
 import { useAccount } from 'wagmi';
+import { useNavigate } from 'react-router-dom';
 import { Button } from './Button';
 import { LogOut, Moon, Sun } from 'lucide-react';
 
 export const Navbar = () => {
   const { user, setUser } = useUser();
   const { address } = useAccount();
+  const navigate = useNavigate();
   const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains('dark'));
 
   const toggleDark = () => {
@@ -25,14 +25,33 @@ export const Navbar = () => {
 
   useEffect(() => {
     if (address && user && user.wallet_address !== address) {
-      const userDocRef = doc(db, 'users', user.id);
-      updateDoc(userDocRef, { wallet_address: address }).then(() => {
-        setUser({ ...user, wallet_address: address });
-      });
+      updateWalletAddress(address);
     }
   }, [address, user, setUser]);
 
-  const handleSignOut = () => signOut(auth);
+  const updateWalletAddress = async (walletAddr: string) => {
+    try {
+      const { error } = await supabase
+        .from('users')
+        .update({ wallet_address: walletAddr })
+        .eq('id', user?.id);
+      
+      if (!error) {
+        setUser({ ...user!, wallet_address: walletAddr });
+      }
+    } catch (err) {
+      console.error('Error updating wallet address:', err);
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await supabase.auth.signOut();
+      navigate('/login');
+    } catch (error) {
+      console.error('Error signing out:', error);
+    }
+  };
 
   return (
     <header className="h-[72px] bg-brand-sidebar border-bottom border-brand-border flex items-center justify-between px-8 shrink-0 border-b">
