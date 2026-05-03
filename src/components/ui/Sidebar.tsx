@@ -2,8 +2,7 @@ import { NavLink } from 'react-router-dom';
 import { BookOpen, Gamepad2, Trophy, LayoutDashboard, User, Wallet } from 'lucide-react';
 import { cn } from '@/src/utils/utils';
 import { useUser } from '@/src/hooks/useUser';
-import { doc, updateDoc, increment, serverTimestamp } from 'firebase/firestore';
-import { db } from '@/src/services/firebase';
+import { supabase } from '@/src/services/supabase';
 import { useState } from 'react';
 
 export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
@@ -44,12 +43,19 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
     
     setClaiming(true);
     try {
-      const userDocRef = doc(db, 'users', user.id);
-      await updateDoc(userDocRef, {
-        xp: increment(50),
-        last_bonus_claim: serverTimestamp()
-      });
-      await refreshProfile();
+      const { error } = await supabase
+        .from('users')
+        .update({
+          xp: user.xp + 50,
+          last_bonus_claim: new Date().toISOString()
+        })
+        .eq('id', user.id);
+      
+      if (error) {
+        console.error('Error claiming bonus:', error);
+      } else {
+        await refreshProfile();
+      }
     } catch (err) {
       console.error('Error claiming bonus:', err);
     } finally {

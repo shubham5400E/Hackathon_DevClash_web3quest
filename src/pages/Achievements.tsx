@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { db } from '@/src/services/firebase';
-import { collection, query, where, getDocs, orderBy, limit } from 'firebase/firestore';
+import { supabase } from '@/src/services/supabase';
 import { Card } from '@/src/components/ui/Card';
 import { Trophy, Shield, Award, Zap, Star as StarIcon, Flame, Crown, Activity, Target, TrendingUp } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -24,21 +23,45 @@ export default function Achievements() {
 
   useEffect(() => {
     if (user) {
-      const q = query(collection(db, 'achievements'), where('user_id', '==', user.id));
-      getDocs(q).then((querySnapshot) => {
-        const data = querySnapshot.docs.map(doc => doc.data());
-        setUnlocked(data);
-      });
+      // Fetch user's unlocked achievements
+      supabase
+        .from('achievements')
+        .select('*')
+        .eq('user_id', user.id)
+        .then(({ data, error }) => {
+          if (error) {
+            console.error('Error fetching achievements:', error);
+          } else {
+            setUnlocked(data || []);
+          }
+        });
       
-      const qLeaderboard = query(collection(db, 'users'), orderBy('xp', 'desc'), limit(10));
-      getDocs(qLeaderboard).then((snap) => {
-        setLeaders(snap.docs.map(d => d.data()));
-      });
+      // Fetch leaderboard
+      supabase
+        .from('users')
+        .select('*')
+        .order('xp', { ascending: false })
+        .limit(10)
+        .then(({ data, error }) => {
+          if (error) {
+            console.error('Error fetching leaderboard:', error);
+          } else {
+            setLeaders(data || []);
+          }
+        });
 
-      const qGames = query(collection(db, 'game_history'), where('user_ids', 'array-contains', user.id));
-      getDocs(qGames).then((snap) => {
-        setMatchesPlayed(snap.docs.length);
-      });
+      // Fetch game history count
+      supabase
+        .from('game_history')
+        .select('*', { count: 'exact', head: true })
+        .contains('user_ids', [user.id])
+        .then(({ count, error }) => {
+          if (error) {
+            console.error('Error fetching game history:', error);
+          } else {
+            setMatchesPlayed(count || 0);
+          }
+        });
     }
   }, [user]);
 

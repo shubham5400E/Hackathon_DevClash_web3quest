@@ -2,9 +2,6 @@
 import { motion } from 'motion/react';
 import { Lock, CheckCircle, ChevronRight, Zap } from 'lucide-react';
 import { Lesson } from '@/src/utils/lessons';
-import { db } from '@/src/services/firebase';
-// @ts-ignore
-import { doc, updateDoc } from 'firebase/firestore';
 import TrackSection from './components/TrackSection';
 
 interface Props {

@@ -4,9 +4,7 @@ import { X, BookOpen, Brain, Zap, CheckCircle, Lock } from 'lucide-react';
 import { Button } from '@/src/components/ui/Button';
 import { cn } from '@/src/utils/utils';
 import { Lesson } from '@/src/utils/lessons';
-import { db } from '@/src/services/firebase';
-// @ts-ignore
-import { doc, updateDoc } from 'firebase/firestore';
+import { supabase } from '@/src/services/supabase';
 import { useUser } from '@/src/hooks/useUser';
 import { unlockAchievement } from '@/src/services/achievementsService';
 import TeachStage from './stages/TeachStage';
@@ -77,14 +75,25 @@ export default function LessonFlow({ lesson, onBack }: LessonFlowProps) {
     const newXp = user.xp + xpReward;
     const newLevel = Math.floor(newXp / 1000) + 1;
     try {
-      const ref = doc(db, 'users', user.id);
-      await updateDoc(ref, { completed_lessons: newCompleted, xp: newXp, level: newLevel });
-      setUser({ ...user, completed_lessons: newCompleted, xp: newXp, level: newLevel });
-      if (!isAlreadyCompleted) {
-        if (newCompleted.length >= 3) await unlockAchievement(user.id, 'web3-beginner');
-        if (newCompleted.length >= 10) await unlockAchievement(user.id, 'streak-7');
-        if (lesson.web3Task?.type === 'swap') await unlockAchievement(user.id, 'first-swap');
-        if (lesson.web3Task?.type === 'mint') await unlockAchievement(user.id, 'nft-creator');
+      const { error } = await supabase
+        .from('users')
+        .update({
+          completed_lessons: newCompleted,
+          xp: newXp,
+          level: newLevel
+        })
+        .eq('id', user.id);
+      
+      if (error) {
+        console.error('Error updating user:', error);
+      } else {
+        setUser({ ...user, completed_lessons: newCompleted, xp: newXp, level: newLevel });
+        if (!isAlreadyCompleted) {
+          if (newCompleted.length >= 3) await unlockAchievement(user.id, 'web3-beginner');
+          if (newCompleted.length >= 10) await unlockAchievement(user.id, 'streak-7');
+          if (lesson.web3Task?.type === 'swap') await unlockAchievement(user.id, 'first-swap');
+          if (lesson.web3Task?.type === 'mint') await unlockAchievement(user.id, 'nft-creator');
+        }
       }
     } catch (e) { console.error(e); }
     setStage('complete');
